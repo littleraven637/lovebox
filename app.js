@@ -184,7 +184,9 @@ async function connectFirestore(onDoc) {
   }, err => { lastErr = 'Receiving: ' + (err.code || '') + ' ' + (err.message || err); connInfo = 'Not connected'; toast('Connection problem – ' + (err.code || 'retrying')); });
   return { send: async data => (await fs.addDoc(col, data)).id };
 }
-let connInfo = 'Connecting …', lastErr = '';   // für die Fehlersuche in den Einstellungen
+let connInfo = 'Connecting …', lastErr = '', trail = [];
+const APP_V = '28.12-2';
+function tr(s) { trail.push(new Date().toTimeString().slice(0, 8) + ' ' + s); trail = trail.slice(-6); }   // für die Fehlersuche in den Einstellungen
 let demoOffline = false, demoQueue = [];
 function connectDemo(onDoc) {
   const ch = new BroadcastChannel('lb-demo-' + cfg.b);
@@ -251,13 +253,16 @@ async function send(m) {
   const { iv, c } = await encrypt(mk, enc.encode(JSON.stringify(p)));
   if (c.length > MAX_DOC) throw new Error('too big');
   if (!transport) throw new Error('offline');
-  return transport.send({ from: me, ts: p.at, iv, c });
+  tr('write ' + c.length + 'B');
+  const id = await transport.send({ from: me, ts: p.at, iv, c });
+  tr('ok ' + String(id).slice(0, 5));
+  return id;
 }
 
 /* Postausgang: jede Nachricht bleibt gespeichert, bis sie sicher angekommen ist */
 async function deliver(m) {
-  if (sending.has(m.cid)) return;
-  sending.add(m.cid);
+  if (sending.has(m.cid)) { tr('already sending'); return; }
+  sending.add(m.cid); tr('deliver');
   const slow = setTimeout(() => { if (m.st === 'sending') { m.st = 'queued'; refreshCap(m); toast("Waiting for Wi-Fi – it'll be sent automatically"); } }, 8000);
   try {
     const doc = await send(m);
@@ -660,6 +665,7 @@ function burst(text) {
 }
 
 async function doSend(m, after) {
+  tr('tap ' + m.t);
   show('home');
   if (m.t === 'think') {
     toast(`Heart on its way to ${names[other]}`);
@@ -860,7 +866,7 @@ function openSettings() {
   sheet('settings');
   $('#who').textContent = `This device belongs to ${names[me]}. Lovebox of ${names.a} & ${names.b}.`;
   let dg = $('#diag'); if (!dg) { dg = document.createElement('p'); dg.id = 'diag'; dg.style.cssText = 'font-size:.8em;opacity:.75;word-break:break-word;margin:.4em 0'; $('#who').after(dg); }
-  dg.textContent = `Status: ${connInfo}${lastErr ? ' · Last error: ' + lastErr.slice(0, 160) : ''} · Project: ${cfg.f.p} · Box: ${cfg.b.slice(0, 4)}…`;
+  dg.textContent = `v${APP_V} · Status: ${connInfo}${lastErr ? ' · Last error: ' + lastErr.slice(0, 160) : ''} · Project: ${cfg.f.p} · Box: ${cfg.b.slice(0, 4)}… · Steps: ${trail.join(' / ') || 'none'}`;
   $('#qrA').textContent = `Set up a device for ${names.a}`;
   $('#qrB').textContent = `Set up a device for ${names.b}`;
   $('#qrBox').classList.add('hidden');
