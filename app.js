@@ -178,11 +178,13 @@ async function connectFirestore(onDoc) {
   const db = fs.initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
   const col = fs.collection(db, 'boxes', cfg.b, 'msgs');
   fs.onSnapshot(fs.query(col, fs.orderBy('ts', 'desc'), fs.limit(40)), snap => {
+    connInfo = snap.metadata.fromCache ? 'Waiting for the server …' : `Connected (${snap.size} messages in the box)`;
     const adds = snap.docChanges().filter(ch => ch.type === 'added').reverse();
     adds.forEach(ch => onDoc(ch.doc.id, ch.doc.data(), ch.doc.metadata.hasPendingWrites));
-  }, err => toast('Connection problem – retrying'));
+  }, err => { lastErr = 'Receiving: ' + (err.code || '') + ' ' + (err.message || err); connInfo = 'Not connected'; toast('Connection problem – ' + (err.code || 'retrying')); });
   return { send: async data => (await fs.addDoc(col, data)).id };
 }
+let connInfo = 'Connecting …', lastErr = '';   // für die Fehlersuche in den Einstellungen
 let demoOffline = false, demoQueue = [];
 function connectDemo(onDoc) {
   const ch = new BroadcastChannel('lb-demo-' + cfg.b);
@@ -264,7 +266,7 @@ async function deliver(m) {
     m.st = early >= 3 ? 'seen' : early >= 2 ? 'got' : 'sent';
   } catch (e) {
     if (e.message === 'too big') { m.out = false; m.st = 'failed'; toast('That picture is too big – try another one'); }
-    else m.st = 'queued';
+    else { m.st = 'queued'; lastErr = 'Sending: ' + (e.code || '') + ' ' + (e.message || e); if (e.code) toast('Not sent – ' + e.code); }
   } finally {
     clearTimeout(slow); sending.delete(m.cid);
     store.put(m); refreshCap(m);
@@ -786,7 +788,7 @@ function wire() {
   setInterval(() => {
     if (mode !== 'awake' || (d.view !== 'home' && d.view !== 'show')) return;
     d.tick = (d.tick || 0) + 1;
-    if (d.view === 'show') { if (d.tick % 3 || slideList().length < 2) return; d.ssi = ((d.ssi || 0) + 1) % slideList().length; paintSlide(); return; }   // E-Ink wechselt gemächlicher: alle 18 s
+    if (d.view === 'show') { if (d.tick % 2 || slideList().length < 2) return; d.ssi = ((d.ssi || 0) + 1) % slideList().length; paintSlide(); return; }   // Slideshow: alle 12 s ein neues Bild
     if (d.hist.length < 2) return;
     if (d.view === 'home' && (Date.now() < d.manualUntil || ls.get('pin'))) return;
     d.si = (d.si + 1) % d.hist.length; paintSlide();
@@ -857,6 +859,8 @@ let qrLink = '';
 function openSettings() {
   sheet('settings');
   $('#who').textContent = `This device belongs to ${names[me]}. Lovebox of ${names.a} & ${names.b}.`;
+  let dg = $('#diag'); if (!dg) { dg = document.createElement('p'); dg.id = 'diag'; dg.style.cssText = 'font-size:.8em;opacity:.75;word-break:break-word;margin:.4em 0'; $('#who').after(dg); }
+  dg.textContent = `Status: ${connInfo}${lastErr ? ' · Last error: ' + lastErr.slice(0, 160) : ''} · Project: ${cfg.f.p} · Box: ${cfg.b.slice(0, 4)}…`;
   $('#qrA').textContent = `Set up a device for ${names.a}`;
   $('#qrB').textContent = `Set up a device for ${names.b}`;
   $('#qrBox').classList.add('hidden');
@@ -916,7 +920,7 @@ async function start(c) {
   show('home');
   initRest();
   try { transport = DEMO ? connectDemo(onDoc) : await connectFirestore(onDoc); }
-  catch (e) { toast("Couldn't connect – check the Wi-Fi"); }
+  catch (e) { lastErr = 'Start: ' + (e.message || e); connInfo = 'Not connected'; toast("Couldn't connect – check the Wi-Fi"); }
   retryOut();
   setInterval(retryOut, 20000);
   addEventListener('online', retryOut);
