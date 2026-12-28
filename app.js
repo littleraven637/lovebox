@@ -185,7 +185,7 @@ async function connectFirestore(onDoc) {
   return { send: async data => (await fs.addDoc(col, data)).id };
 }
 let connInfo = 'Connecting …', lastErr = '', trail = [];
-const APP_V = '28.12-2';
+const APP_V = '28.12-3';
 function tr(s) { trail.push(new Date().toTimeString().slice(0, 8) + ' ' + s); trail = trail.slice(-6); }   // für die Fehlersuche in den Einstellungen
 let demoOffline = false, demoQueue = [];
 function connectDemo(onDoc) {
@@ -617,7 +617,7 @@ function paintSlide() {
   const sl = slideList();
   if (!sl.length) return;
   const m = sl[(d.ssi || 0) % sl.length];
-  if (d.view === 'home') { const cm = cardMsg(); put($('.gal .stage', d.host), slide(cm, false)); $('.ccap', d.host).textContent = cap(cm); }
+  if (d.view === 'home' && cardMsg()) { const cm = cardMsg(); put($('.gal .stage', d.host), slide(cm, false)); $('.ccap', d.host).textContent = cap(cm); }
   if (d.view === 'show') {
     const st = $('.showv .stage', d.host), tok = d.inkTok = (d.inkTok || 0) + 1;
     inkSlide(m, st).then(el => {
@@ -666,7 +666,7 @@ function burst(text) {
 
 async function doSend(m, after) {
   tr('tap ' + m.t);
-  show('home');
+  try { show('home'); } catch (e) { tr('ui ' + e.message); }
   if (m.t === 'think') {
     toast(`Heart on its way to ${names[other]}`);
     try { await send(m); } catch (_) { toast("Couldn't send – check the Wi-Fi"); }
@@ -674,9 +674,11 @@ async function doSend(m, after) {
   }
   m.at = Date.now(); m.cid = toB64u(rnd(9)); m.id = 'own-' + m.cid; m.fi = me; m.unread = false; m.st = 'sending'; m.out = true;
   cids.add(m.cid); saveCids();
-  addHist(m); d.manualUntil = 0; show('home');
-  if (after) after();
-  toast(`On its way to ${names[other]}`);
+  try {   // die Anzeige darf das Senden nie aufhalten
+    addHist(m); d.manualUntil = 0; show('home');
+    if (after) after();
+    toast(`On its way to ${names[other]}`);
+  } catch (e) { tr('ui ' + e.message); }
   deliver(m);
 }
 
