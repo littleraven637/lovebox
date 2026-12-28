@@ -185,7 +185,7 @@ async function connectFirestore(onDoc) {
   return { send: async data => (await fs.addDoc(col, data)).id };
 }
 let connInfo = 'Connecting …', lastErr = '', trail = [];
-const APP_V = '28.12-3';
+const APP_V = '28.12-4';
 function tr(s) { trail.push(new Date().toTimeString().slice(0, 8) + ' ' + s); trail = trail.slice(-6); }   // für die Fehlersuche in den Einstellungen
 let demoOffline = false, demoQueue = [];
 function connectDemo(onDoc) {
@@ -875,6 +875,7 @@ function openSettings() {
   const nc = nightCfg(); $('#nf').value = nc.from; $('#nu').value = nc.to;
   $('#forget').textContent = 'Remove Lovebox from this device';
   $('#forget').dataset.armed = '';
+  const cbx = $('#clearh'); if (cbx) { cbx.dataset.armed = ''; cbx.textContent = 'Clear history on this device'; }
   $('#ferr').textContent = '';
 }
 function showQr(m) {
@@ -965,6 +966,14 @@ async function boot() {
     try { await navigator.clipboard.writeText(qrLink); $('#qrCopy').textContent = 'Copied – keep it private'; } catch (_) { $('#qrCopy').textContent = 'Copying not possible here'; }
   });
   $('#reload').addEventListener('click', () => location.reload());
+  {   // Verlauf auf diesem Gerät leeren; schon gesehene Nachrichten kommen nicht zurück
+    const cb = document.createElement('button'); cb.className = 'btn alt'; cb.id = 'clearh'; cb.textContent = 'Clear history on this device';
+    $('#reload').after(cb);
+    cb.addEventListener('click', async () => {
+      if (!cb.dataset.armed) { cb.dataset.armed = '1'; cb.textContent = 'Tap again to delete all messages here'; return; }
+      ls.del('pin'); await store.wipe(); location.reload();
+    });
+  }
   const saveNight = () => { if ($('#nf').value && $('#nu').value) { ls.set('night', { from: $('#nf').value, to: $('#nu').value }); evalMode(); } };
   $('#nf').addEventListener('change', saveNight);
   $('#nu').addEventListener('change', saveNight);
